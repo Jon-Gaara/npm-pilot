@@ -108,9 +108,7 @@ pub fn save_preferences(
 #[tauri::command]
 pub async fn get_system_registry(state: State<'_, AppState>) -> Result<String, String> {
     let npm_cmd = state.npm_cmd.lock().unwrap().clone();
-    let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm_cmd, "config", "get", "registry"]);
-    npm::hide_console(&mut cmd);
+    let mut cmd = npm::build_npm_tokio_command(&npm_cmd, &["config", "get", "registry"]);
 
     let output = cmd
         .output()
@@ -133,9 +131,10 @@ pub async fn set_system_registry(
     let validated = validate_registry_url(&registry)?;
     let npm_cmd = state.npm_cmd.lock().unwrap().clone();
 
-    let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm_cmd, "config", "set", "registry", &validated, "--location=user"]);
-    npm::hide_console(&mut cmd);
+    let mut cmd = npm::build_npm_tokio_command(
+        &npm_cmd,
+        &["config", "set", "registry", &validated, "--location=user"],
+    );
 
     let output = cmd
         .output()

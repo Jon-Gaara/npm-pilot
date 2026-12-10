@@ -23,12 +23,13 @@ impl AppState {
     pub fn get_cwd(&self) -> String {
         let mode = self.mode.lock().unwrap().clone();
         if mode == "global" {
-            std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".to_string())
+            default_home_dir()
         } else {
-            self.project_path.lock().unwrap().clone()
-                .unwrap_or_else(|| {
-                    std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\".to_string())
-                })
+            self.project_path
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(default_home_dir)
         }
     }
 
@@ -40,5 +41,26 @@ impl AppState {
             .clone()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
+    }
+}
+
+fn default_home_dir() -> String {
+    if let Ok(p) = std::env::var("USERPROFILE") {
+        if !p.is_empty() {
+            return p;
+        }
+    }
+    if let Ok(p) = std::env::var("HOME") {
+        if !p.is_empty() {
+            return p;
+        }
+    }
+    #[cfg(windows)]
+    {
+        "C:\\".to_string()
+    }
+    #[cfg(not(windows))]
+    {
+        "/".to_string()
     }
 }

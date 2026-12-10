@@ -2,7 +2,7 @@ use tauri::State;
 use tauri::Manager;
 use crate::state::AppState;
 use crate::types::ScriptCheck;
-use crate::npm::{hide_console, hide_console_std};
+use crate::npm;
 
 /// 从 npm warn install-scripts 行中提取被拦截的包名。
 /// 行格式: "npm warn install-scripts   <name>@<version> (postinstall: <cmd>)"
@@ -27,9 +27,7 @@ pub fn extract_blocked_package(line: &str) -> Option<String> {
 }
 
 fn get_allow_scripts_value(npm_cmd: &str) -> Result<String, String> {
-    let mut cmd = std::process::Command::new(npm_cmd);
-    cmd.args(["config", "get", "allow-scripts", "--location=user"]);
-    hide_console_std(&mut cmd);
+    let mut cmd = npm::build_npm_std_command(npm_cmd, &["config", "get", "allow-scripts", "--location=user"]);
     let output = cmd.output()
         .map_err(|e| format!("Failed to read npm config: {}", e))?;
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
@@ -53,10 +51,7 @@ fn is_allowed(pkg: &str, npm_cmd: &str) -> bool {
 }
 
 async fn query_has_scripts(npm_cmd: &str, spec: &str, registry: Option<&str>) -> Result<bool, String> {
-    let mut cmd = tokio::process::Command::new("cmd");
     let mut args: Vec<String> = vec![
-        "/C".into(),
-        npm_cmd.into(),
         "view".into(),
         spec.into(),
         "scripts".into(),
@@ -65,8 +60,8 @@ async fn query_has_scripts(npm_cmd: &str, spec: &str, registry: Option<&str>) ->
     if let Some(reg) = registry {
         args.push(format!("--registry={}", reg));
     }
-    cmd.args(&args);
-    hide_console(&mut cmd);
+    let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let mut cmd = npm::build_npm_tokio_command(npm_cmd, &arg_refs);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to query scripts: {}", e))?;
 
@@ -146,12 +141,7 @@ pub fn add_allow_scripts(state: State<'_, AppState>, pkg: String) -> Result<(), 
     }
     let npm = state.npm_cmd.lock().unwrap().clone();
 
-    let mut get = std::process::Command::new(&npm);
-    get.args(["config", "get", "allow-scripts", "--location=user"]);
-    crate::npm::hide_console_std(&mut get);
-    let current = get.output()
-        .map_err(|e| format!("Failed to read npm config: {}", e))?;
-    let current_value = String::from_utf8_lossy(&current.stdout).trim().to_string();
+    let current_value = get_allow_scripts_value(&npm)?;
 
     let mut items: Vec<String> = current_value
         .split(',')
@@ -164,10 +154,8 @@ pub fn add_allow_scripts(state: State<'_, AppState>, pkg: String) -> Result<(), 
     }
 
     let new_value = items.join(",");
-
-    let mut set = std::process::Command::new(&npm);
-    set.args(["config", "set", &format!("allow-scripts={}", new_value), "--location=user"]);
-    crate::npm::hide_console_std(&mut set);
+    let flag = format!("allow-scripts={}", new_value);
+    let mut set = npm::build_npm_std_command(&npm, &["config", "set", &flag, "--location=user"]);
     let set = set.output()
         .map_err(|e| format!("Failed to set npm config: {}", e))?;
 
@@ -194,14 +182,12 @@ pub fn remove_allow_scripts(state: State<'_, AppState>, pkg: String) -> Result<V
         .filter(|s| !s.is_empty() && s != "undefined" && s != target)
         .collect();
 
-    let mut cmd = std::process::Command::new(&npm);
-    if items.is_empty() {
-        cmd.args(["config", "delete", "allow-scripts", "--location=user"]);
+    let mut cmd = if items.is_empty() {
+        npm::build_npm_std_command(&npm, &["config", "delete", "allow-scripts", "--location=user"])
     } else {
-        let new_value = items.join(",");
-        cmd.args(["config", "set", &format!("allow-scripts={}", new_value), "--location=user"]);
-    }
-    crate::npm::hide_console_std(&mut cmd);
+        let flag = format!("allow-scripts={}", items.join(","));
+        npm::build_npm_std_command(&npm, &["config", "set", &flag, "--location=user"])
+    };
 
     let output = cmd
         .output()
