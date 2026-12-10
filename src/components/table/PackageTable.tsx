@@ -2,9 +2,12 @@ import { useMemo } from "react"
 import { usePackageStore } from "../../stores/usePackageStore"
 import { useProjectStore } from "../../stores/useProjectStore"
 import { useSelectionStore } from "../../stores/useSelectionStore"
+import { useUIStore } from "../../stores/useUIStore"
+import { useSettingsStore } from "../../stores/useSettingsStore"
 import { PackageRow } from "./PackageRow"
-import { isMajorUpgrade } from "../../utils/semver"
+import { isMajorUpgrade, isNewerVersion } from "../../utils/semver"
 import type { PackageEntry } from "../../types"
+import { FolderOpenIcon, PackageIcon, CheckIcon, AlertIcon, TrashIcon } from "../common/Icons"
 
 export function PackageTable() {
   const mode = useProjectStore((s) => s.mode)
@@ -28,9 +31,10 @@ export function PackageTable() {
   const clearAll = useSelectionStore((s) => s.clearAll)
   const selectAll = useSelectionStore((s) => s.selectAll)
 
+  const requestUninstallConfirm = useUIStore((s) => s.requestUninstallConfirm)
+  const confirmBeforeUninstall = useSettingsStore((s) => s.confirmBeforeUninstall)
+
   const entries = useMemo(() => {
-    // 优先从 installed 出发（展示全部已安装依赖），合并 outdated 信息；
-    // 若 installed 为空（如 npm_ls 失败），回退用 outdated 的 key 兜底
     const base: Record<string, string> =
       Object.keys(installed).length > 0
         ? installed
@@ -38,13 +42,15 @@ export function PackageTable() {
 
     let list: PackageEntry[] = Object.entries(base).map(([name, current]) => {
       const updateInfo = outdated[name]
+      const hasWantedUpdate = isNewerVersion(current, updateInfo?.wanted)
+      const hasLatestUpdate = isNewerVersion(current, updateInfo?.latest)
       return {
         name,
         current,
         wanted: updateInfo?.wanted,
         latest: updateInfo?.latest,
         dep_type: mode === "global" ? "global" : (updateInfo?.dep_type ?? "dependencies"),
-        hasUpdate: mode === "global" ? !!updateInfo : (updateInfo ? updateInfo.current !== updateInfo.wanted : false),
+        hasUpdate: hasWantedUpdate || hasLatestUpdate,
       }
     })
 
@@ -58,27 +64,26 @@ export function PackageTable() {
       }
       if (filters.majorOnly) {
         list = list.filter((pkg) => {
-          const target = pkg.latest || pkg.wanted || pkg.current
-          return isMajorUpgrade(pkg.current, target)
+          const target = [pkg.latest, pkg.wanted].find((v) => isNewerVersion(pkg.current, v))
+          return target ? isMajorUpgrade(pkg.current, target) : false
         })
       }
     }
 
-    // 搜索过滤
     if (query) {
       list = list.filter((pkg) => pkg.name.toLowerCase().includes(query.toLowerCase()))
     }
 
-    // 排序
     const sorted = [...list]
     switch (sortBy) {
       case "upgrade-gap": {
         sorted.sort((a, b) => {
           const gap = (p: PackageEntry) => {
-            const target = p.latest || p.wanted || p.current
+            const target = [p.latest, p.wanted].find((v) => isNewerVersion(p.current, v))
+            if (!target) return 0
             const c = parseInt(p.current.split(".")[0], 10) || 0
             const l = parseInt(target.split(".")[0], 10) || 0
-            return l - c
+            return Math.max(0, l - c)
           }
           return gap(b) - gap(a)
         })
@@ -98,22 +103,33 @@ export function PackageTable() {
     return sorted
   }, [mode, outdated, installed, query, filters, sortBy])
 
+  const handleUninstallSingle = (name: string) => {
+    if (confirmBeforeUninstall) {
+      requestUninstallConfirm(name)
+    } else {
+      uninstallOne(name)
+    }
+  }
+
   // No project selected (local mode)
   if (mode === "local" && !projectInfo) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-text-tertiary">
-        <p className="text-text-secondary text-lg">📂 未选择项目</p>
+        <div className="w-12 h-12 rounded-2xl bg-paper-1 border border-border-0 flex items-center justify-center text-text-tertiary">
+          <FolderOpenIcon size={22} />
+        </div>
+        <p className="text-sm font-medium text-text-secondary">未选择本地项目</p>
         <p className="text-xs text-text-quaternary">请在左侧边栏选择一个包含 package.json 的目录</p>
       </div>
     )
   }
 
-  // Loading skeleton (首次 idle 也先显示骨架，避免闪空态)
+  // Loading skeleton
   if ((status === "loading" || status === "idle") && entries.length === 0) {
     return (
-      <div className="p-4 space-y-2">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-9 bg-paper-2 rounded-lg animate-pulse" />
+      <div className="p-5 space-y-2.5">
+        {Array.from({ length: 7 }).map((_, i) => (
+          <div key={i} className="h-10 bg-paper-1 border border-border-0/60 rounded-lg animate-pulse" />
         ))}
       </div>
     )
@@ -122,12 +138,15 @@ export function PackageTable() {
   // Error state
   if (status === "error" && entries.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 text-text-tertiary">
-        <p className="text-sm">加载失败</p>
-        <p className="text-xs text-danger">{error}</p>
+      <div className="flex flex-col items-center justify-center h-full gap-3 text-text-tertiary px-6 text-center">
+        <div className="w-11 h-11 rounded-2xl bg-danger-surface border border-danger-border/50 text-danger flex items-center justify-center">
+          <AlertIcon size={20} />
+        </div>
+        <p className="text-sm font-medium text-text-primary">加载依赖列表失败</p>
+        <p className="text-xs text-danger max-w-md break-all">{error}</p>
         <button
           onClick={mode === "local" ? fetchOutdated : fetchGlobalList}
-          className="px-4 py-2 text-xs bg-paper-2 rounded-lg hover:bg-paper-3 text-text-secondary transition-colors"
+          className="px-4 py-1.5 text-xs font-medium bg-paper-1 hover:bg-paper-2 border border-border-1 rounded-lg text-text-primary transition-colors"
         >
           重试
         </button>
@@ -139,27 +158,39 @@ export function PackageTable() {
   if (entries.length === 0) {
     let title: string
     let hint: string
+    let isAllFresh = false
 
     if (query) {
-      title = "没有匹配的包"
-      hint = `未找到包含 "${query}" 的包`
+      title = "没有匹配的依赖包"
+      hint = `未找到名称包含 "${query}" 的包`
     } else if (mode === "global" && filters.showOutdatedOnly) {
-      title = "🎉 所有全局包都是最新的"
-      hint = "没有需要更新的全局包"
+      title = "所有全局包已是最新版本"
+      hint = "当前环境下没有需要升级的全局包"
+      isAllFresh = true
     } else if (mode === "global") {
-      title = "📦 没有安装全局包"
-      hint = "运行 npm install -g <pkg> 安装全局包"
+      title = "尚未安装全局包"
+      hint = "点击右上角「安装新包」开始安装全局 CLI 工具"
     } else if (filters.outdatedOnly || filters.majorOnly) {
-      title = "没有符合条件的包"
-      hint = "所有已安装的依赖都满足当前筛选条件"
+      title = "没有符合筛选条件的依赖"
+      hint = "当前已安装的依赖均已满足最新要求"
+      isAllFresh = true
     } else {
-      title = "📦 没有已安装的依赖"
-      hint = "这个项目还没有安装任何依赖"
+      title = "项目暂无已安装依赖"
+      hint = "点击右上角「安装新包」为项目添加依赖"
     }
 
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-2 text-text-tertiary">
-        <p className="text-sm text-text-secondary">{title}</p>
+      <div className="flex flex-col items-center justify-center h-full gap-2.5 text-text-tertiary">
+        <div
+          className={`w-11 h-11 rounded-2xl border flex items-center justify-center ${
+            isAllFresh
+              ? "bg-accent-surface border-accent-border/50 text-accent"
+              : "bg-paper-1 border-border-0 text-text-tertiary"
+          }`}
+        >
+          {isAllFresh ? <CheckIcon size={20} /> : <PackageIcon size={20} />}
+        </div>
+        <p className="text-sm font-medium text-text-primary">{title}</p>
         <p className="text-xs text-text-quaternary">{hint}</p>
       </div>
     )
@@ -173,8 +204,13 @@ export function PackageTable() {
 
   const handleBulkUninstall = () => {
     const targets = Array.from(selected)
+    if (targets.length === 0) return
     clearAll()
-    targets.forEach((name) => uninstallOne(name))
+    if (confirmBeforeUninstall) {
+      requestUninstallConfirm(targets[0], targets)
+    } else {
+      targets.forEach((name) => uninstallOne(name))
+    }
   }
 
   const visibleNames = entries.map((e) => e.name)
@@ -190,25 +226,27 @@ export function PackageTable() {
   }
 
   return (
-    <div className="h-full flex flex-col relative">
+    <div className="h-full flex flex-col relative bg-paper-0">
       <div className="flex-1 overflow-y-auto">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-paper-1 z-10">
-            <tr className="text-xs text-text-tertiary border-b border-border-0">
-              <th className="text-left px-4 py-2 font-medium w-8">
+        <table className="w-full text-sm border-collapse">
+          <thead className="sticky top-0 bg-paper-1 z-10 border-b border-border-0">
+            <tr className="text-xs text-text-tertiary">
+              <th className="text-left pl-4 pr-2 py-2.5 font-medium w-10">
                 <input
                   type="checkbox"
                   checked={allVisibleSelected}
-                  ref={(el) => { if (el) el.indeterminate = someSelected && !allVisibleSelected }}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someSelected && !allVisibleSelected
+                  }}
                   onChange={handleToggleAll}
                   aria-label="全选"
-                  className="accent-accent-dim rounded-sm cursor-pointer"
+                  className="accent-brand rounded-sm cursor-pointer"
                 />
               </th>
-              <th className="text-left px-4 py-2 font-medium">包名</th>
-              <th className="text-left px-4 py-2 font-medium w-28">已安装</th>
-              <th className="text-left px-4 py-2 font-medium w-28">可升级到</th>
-              <th className="text-left px-4 py-2 font-medium w-20">操作</th>
+              <th className="text-left px-3 py-2.5 font-medium">包名</th>
+              <th className="text-left px-3 py-2.5 font-medium w-28 whitespace-nowrap">已安装</th>
+              <th className="text-left px-3 py-2.5 font-medium w-44 whitespace-nowrap">可升级版本</th>
+              <th className="text-right pl-3 pr-4 py-2.5 font-medium w-36 whitespace-nowrap">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -224,35 +262,41 @@ export function PackageTable() {
                 selected={selected.has(entry.name)}
                 onToggle={() => toggle(entry.name)}
                 onUpgrade={(target) => upgradeOne(entry.name, target)}
-                onUninstall={() => uninstallOne(entry.name)}
+                onUninstall={() => handleUninstallSingle(entry.name)}
               />
             ))}
           </tbody>
         </table>
       </div>
 
-      {/* Bulk action bar */}
+      {/* Floating Bulk Action Bar */}
       {selected.size > 0 && (
-        <div className="shrink-0 mx-3 mb-3 px-3 py-2 rounded-lg bg-paper-2 border border-border-0 flex items-center gap-3">
-          <span className="text-xs text-text-secondary">已选 {selected.size} 个</span>
+        <div
+          className="shrink-0 mx-4 mb-3 px-4 py-2.5 rounded-xl bg-paper-1 border border-border-1 flex items-center gap-3"
+          style={{ boxShadow: "var(--t-shadow-elevated)" }}
+        >
+          <span className="text-xs font-medium text-text-primary">
+            已选择 <span className="font-mono text-brand">{selected.size}</span> 个依赖包
+          </span>
           <div className="flex-1" />
           <button
             onClick={handleBulkUninstall}
-            className="px-3 py-1.5 text-xs font-medium bg-danger-surface text-danger hover:bg-danger-dim hover:text-white border border-danger-border/40 rounded-lg transition-colors active:scale-[0.97]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-danger-surface text-danger hover:bg-danger-dim hover:text-white border border-danger-border/50 rounded-lg transition-colors active:scale-[0.98] whitespace-nowrap"
           >
+            <TrashIcon size={13} />
             卸载所选
           </button>
           <button
             onClick={handleBulkUpgrade}
-            className="px-3 py-1.5 text-xs font-medium bg-accent-dim hover:bg-accent text-white rounded-lg transition-colors active:scale-[0.97]"
+            className="px-3.5 py-1.5 text-xs font-medium bg-brand hover:bg-brand-hover text-brand-fg rounded-lg transition-colors active:scale-[0.98] whitespace-nowrap"
           >
             升级所选
           </button>
           <button
             onClick={clearAll}
-            className="px-2 py-1.5 text-xs text-text-tertiary hover:text-text-secondary transition-colors"
+            className="px-2 py-1.5 text-xs text-text-tertiary hover:text-text-primary transition-colors whitespace-nowrap"
           >
-            清除
+            取消
           </button>
         </div>
       )}

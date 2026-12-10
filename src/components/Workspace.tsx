@@ -6,7 +6,6 @@ import { TerminalDrawer } from "./drawers/TerminalDrawer"
 import { InstallDrawer } from "./drawers/InstallDrawer"
 import { ConfirmDialog } from "./dialogs/ConfirmDialog"
 import { ScriptConfirmDialog } from "./dialogs/ScriptConfirmDialog"
-import { Toast } from "./common/Toast"
 import { useUIStore } from "../stores/useUIStore"
 import { useProjectStore } from "../stores/useProjectStore"
 import { usePackageStore } from "../stores/usePackageStore"
@@ -28,10 +27,10 @@ export function Workspace() {
       lightRefresh()
       fetchOutdated()
     }
-  }, [mode, projectInfo])
+  }, [mode, projectInfo, fetchGlobalList, fetchGlobalOutdated, lightRefresh, fetchOutdated])
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full bg-paper-0">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar />
@@ -44,7 +43,6 @@ export function Workspace() {
       {activeOverlay === "install-drawer" && <InstallDrawer />}
       {activeOverlay === "confirm-dialog" && <ConfirmDialog />}
       {activeOverlay === "script-confirm" && <ScriptConfirmDialog />}
-      <Toast />
     </div>
   )
 }

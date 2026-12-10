@@ -44,9 +44,14 @@ pub async fn npm_outdated(
     let project_path = state.project_path.lock().unwrap().clone()
         .ok_or_else(|| "No project open".to_string())?;
     let npm = state.npm_cmd.lock().unwrap().clone();
+    let registry = state.get_effective_registry();
 
     let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm, "outdated", "--json"]);
+    let mut args: Vec<String> = vec!["/C".into(), npm, "outdated".into(), "--json".into()];
+    if let Some(reg) = registry {
+        args.push(format!("--registry={}", reg));
+    }
+    cmd.args(&args);
     cmd.current_dir(&project_path);
     hide_console(&mut cmd);
     let output = cmd.output().await
@@ -105,9 +110,14 @@ pub async fn npm_outdated_global(
     state: State<'_, AppState>,
 ) -> Result<HashMap<String, OutdatedInfo>, String> {
     let npm = state.npm_cmd.lock().unwrap().clone();
+    let registry = state.get_effective_registry();
 
     let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm, "outdated", "-g", "--json"]);
+    let mut args: Vec<String> = vec!["/C".into(), npm, "outdated".into(), "-g".into(), "--json".into()];
+    if let Some(reg) = registry {
+        args.push(format!("--registry={}", reg));
+    }
+    cmd.args(&args);
     hide_console(&mut cmd);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to execute npm outdated -g: {}", e))?;

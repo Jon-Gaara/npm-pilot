@@ -10,6 +10,7 @@ import { usePackageStore } from "../stores/usePackageStore"
 import { useSelectionStore } from "../stores/useSelectionStore"
 import { useUIStore } from "../stores/useUIStore"
 import { useToastStore } from "../stores/useToastStore"
+import { useSettingsStore, getRegistryHostLabel } from "../stores/useSettingsStore"
 import type { NpmEnv, OutdatedInfo } from "../types"
 
 const mockInvoke = invoke as ReturnType<typeof vi.fn>
@@ -35,8 +36,20 @@ beforeEach(() => {
   })
   useSelectionStore.setState({ selected: new Set() })
   useToastStore.setState({ toasts: [] })
+  useSettingsStore.setState({
+    initialized: false,
+    theme: "graphite",
+    customRegistry: "",
+    systemRegistry: "https://registry.npmmirror.com/",
+    confirmBeforeUninstall: true,
+    defaultSaveExact: false,
+    autoExpandTerminal: true,
+    recentProjects: [],
+    allowScripts: [],
+  })
   useUIStore.setState({
     activeOverlay: null,
+    settingsTab: "appearance",
     confirmPayload: null,
     scriptConfirm: null,
     installPackageName: "",
@@ -200,6 +213,37 @@ describe("usePackageStore", () => {
     expect(call![1].saveTarget).toBeUndefined()
     useProjectStore.setState({ mode: "local" })
   })
+
+  it("upgradeOne skips downgrade when installed version is newer than wanted and latest", async () => {
+    useProjectStore.setState({ mode: "global" })
+    usePackageStore.setState({
+      installed: { omniroute: "3.8.55" },
+      outdated: { omniroute: { current: "3.8.55", wanted: "3.8.54", latest: "3.8.54", dep_type: "global" } },
+    })
+
+    await usePackageStore.getState().upgradeOne("omniroute", "wanted")
+
+    expect(mockInvoke).not.toHaveBeenCalled()
+    expect(usePackageStore.getState().busyRows.has("omniroute")).toBe(false)
+    useProjectStore.setState({ mode: "local" })
+  })
+
+  it("upgradeOne falls back to latest when wanted <= current and latest > current", async () => {
+    usePackageStore.setState({
+      installed: { omniroute: "3.8.55" },
+      outdated: { omniroute: { current: "3.8.55", wanted: "3.8.54", latest: "4.0.0", dep_type: "dependencies" } },
+    })
+    mockInvoke.mockResolvedValueOnce({ has_scripts: false, allowed: false })
+    mockInvoke.mockResolvedValueOnce(undefined)
+    mockInvoke.mockResolvedValueOnce({ omniroute: "4.0.0" })
+
+    await usePackageStore.getState().upgradeOne("omniroute", "wanted")
+
+    expect(mockInvoke).toHaveBeenCalledWith(
+      "npm_install_pkg",
+      expect.objectContaining({ pkgName: "omniroute", version: "4.0.0" })
+    )
+  })
 })
 
 describe("useSelectionStore", () => {
@@ -309,5 +353,44 @@ describe("useToastStore", () => {
     const id = useToastStore.getState().toasts[0].id
     useToastStore.getState().remove(id)
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+})
+
+describe("useSettingsStore", () => {
+  it("setTheme updates theme state and persists via invoke", async () => {
+    mockInvoke.mockResolvedValueOnce({})
+    await useSettingsStore.getState().setTheme("daylight")
+    expect(useSettingsStore.getState().theme).toBe("daylight")
+    expect(mockInvoke).toHaveBeenCalledWith("save_preferences", { theme: "daylight" })
+  })
+
+  it("cycleTheme rotates through graphite -> daylight -> obsidian -> graphite", async () => {
+    mockInvoke.mockResolvedValue({})
+    await useSettingsStore.getState().cycleTheme()
+    expect(useSettingsStore.getState().theme).toBe("daylight")
+    await useSettingsStore.getState().cycleTheme()
+    expect(useSettingsStore.getState().theme).toBe("obsidian")
+    await useSettingsStore.getState().cycleTheme()
+    expect(useSettingsStore.getState().theme).toBe("graphite")
+  })
+
+  it("setCustomRegistry saves custom registry and refreshes outdated in workbench", async () => {
+    useProjectStore.setState({ screen: "workbench", mode: "global" })
+    mockInvoke.mockResolvedValueOnce({ custom_registry: "https://registry.npmjs.org/" })
+    mockInvoke.mockResolvedValueOnce({}) // fetchGlobalOutdated
+
+    await useSettingsStore.getState().setCustomRegistry("https://registry.npmjs.org/")
+
+    expect(useSettingsStore.getState().customRegistry).toBe("https://registry.npmjs.org/")
+    expect(mockInvoke).toHaveBeenCalledWith("save_preferences", {
+      customRegistry: "https://registry.npmjs.org/",
+    })
+    expect(mockInvoke).toHaveBeenCalledWith("npm_outdated_global")
+  })
+
+  it("getRegistryHostLabel extracts clean host name", () => {
+    expect(getRegistryHostLabel("https://registry.npmjs.org/")).toBe("registry.npmjs.org")
+    expect(getRegistryHostLabel("https://registry.npmmirror.com/")).toBe("registry.npmmirror.com")
+    expect(getRegistryHostLabel("")).toBe("系统默认源")
   })
 })

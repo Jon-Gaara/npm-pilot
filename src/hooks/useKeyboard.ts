@@ -30,6 +30,15 @@ export function useKeyboard() {
         el?.focus()
         el?.select()
       }
+      if (mod && e.key === ",") {
+        e.preventDefault()
+        const ui = useUIStore.getState()
+        if (ui.activeOverlay === "settings") {
+          ui.closeOverlay()
+        } else {
+          ui.openSettings()
+        }
+      }
       if (e.key === "Escape") {
         e.preventDefault()
         useUIStore.getState().closeOverlay()

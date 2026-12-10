@@ -4,15 +4,15 @@
 body {
   margin: 0;
   font-family: var(--font-ui);
-  background-color: var(--color-paper-0);
-  color: var(--color-text-primary);
+  background-color: var(--t-paper-0);
+  color: var(--t-text-primary);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
 ::selection {
-  background-color: var(--color-accent-surface);
-  color: var(--color-accent-bright);
+  background-color: var(--t-brand-surface);
+  color: var(--t-brand);
 }
-

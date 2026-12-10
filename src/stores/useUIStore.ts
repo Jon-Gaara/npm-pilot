@@ -1,12 +1,13 @@
 import { create } from "zustand"
 import { invoke } from "@tauri-apps/api/core"
-import type { OverlayType } from "../types"
+import type { OverlayType, SettingsTab } from "../types"
 import { usePackageStore } from "./usePackageStore"
 import { useTerminalStore } from "./useTerminalStore"
 
 interface ConfirmPayload {
   type: "uninstall"
   pkgName: string
+  pkgNames?: string[]
 }
 
 export type ScriptChoice = "allow" | "skip" | "cancel"
@@ -20,6 +21,7 @@ interface ScriptConfirm {
 
 interface UIState {
   activeOverlay: OverlayType
+  settingsTab: SettingsTab
   confirmPayload: ConfirmPayload | null
   scriptConfirm: ScriptConfirm | null
   installPackageName: string
@@ -28,8 +30,10 @@ interface UIState {
   installExact: boolean
 
   openInstallDrawer: () => void
+  openSettings: (tab?: SettingsTab) => void
+  setSettingsTab: (tab: SettingsTab) => void
   closeOverlay: () => void
-  requestUninstallConfirm: (pkgName: string) => void
+  requestUninstallConfirm: (pkgName: string, pkgNames?: string[]) => void
   resolveConfirm: () => void
   requestScriptConfirm: (pkg: string, version: string) => Promise<ScriptChoice>
   resolveScriptConfirm: (choice: ScriptChoice) => void
@@ -42,6 +46,7 @@ interface UIState {
 
 export const useUIStore = create<UIState>((set, get) => ({
   activeOverlay: null,
+  settingsTab: "appearance",
   confirmPayload: null,
   scriptConfirm: null,
   installPackageName: "",
@@ -60,19 +65,37 @@ export const useUIStore = create<UIState>((set, get) => ({
       installExact: false,
     }),
 
+  openSettings: (tab) =>
+    set((s) => ({
+      activeOverlay: "settings",
+      settingsTab: tab ?? s.settingsTab,
+      confirmPayload: null,
+      scriptConfirm: null,
+    })),
+
+  setSettingsTab: (settingsTab) => set({ settingsTab }),
+
   closeOverlay: () =>
     set({ activeOverlay: null, confirmPayload: null, scriptConfirm: null }),
 
-  requestUninstallConfirm: (pkgName) =>
+  requestUninstallConfirm: (pkgName, pkgNames) =>
     set({
       activeOverlay: "confirm-dialog",
-      confirmPayload: { type: "uninstall", pkgName },
+      confirmPayload: {
+        type: "uninstall",
+        pkgName,
+        pkgNames: pkgNames && pkgNames.length > 0 ? pkgNames : [pkgName],
+      },
     }),
 
   resolveConfirm: () => {
     const { confirmPayload } = get()
     if (confirmPayload?.type === "uninstall") {
-      usePackageStore.getState().uninstallOne(confirmPayload.pkgName)
+      const targets =
+        confirmPayload.pkgNames && confirmPayload.pkgNames.length > 0
+          ? confirmPayload.pkgNames
+          : [confirmPayload.pkgName]
+      targets.forEach((pkg) => usePackageStore.getState().uninstallOne(pkg))
     }
     set({ activeOverlay: null, confirmPayload: null })
   },
