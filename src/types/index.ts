@@ -1,3 +1,17 @@
+export type ThemeId = "graphite" | "daylight" | "obsidian"
+export type SettingsTab = "appearance" | "registry" | "security" | "environment"
+
+export interface PersistedConfig {
+  last_project_path: string | null
+  last_mode: string | null
+  recent_projects: string[]
+  theme: ThemeId | null
+  custom_registry: string | null
+  confirm_before_uninstall: boolean | null
+  default_save_exact: boolean | null
+  auto_expand_terminal: boolean | null
+}
+
 export interface NpmEnv {
   node_version: string
   npm_version: string
@@ -48,4 +62,4 @@ export interface TerminalLine {
 
 export type AppMode = "local" | "global"
 export type Screen = "welcome" | "no-package-json" | "workbench"
-export type OverlayType = "install-drawer" | "confirm-dialog" | "script-confirm" | null
+export type OverlayType = "install-drawer" | "confirm-dialog" | "script-confirm" | "settings" | null

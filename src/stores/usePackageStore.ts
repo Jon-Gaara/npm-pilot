@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { invoke } from "@tauri-apps/api/core"
 import type { OutdatedInfo, AppMode } from "../types"
+import { isNewerVersion } from "../utils/semver"
 // 注意：usePackageStore <-> useUIStore 存在循环引用，属有意为之。
 // 所有跨 store 调用都通过 getState() 惰性取值，绝不在此模块顶层访问，避免初始化未定义。
 import { useTerminalStore } from "./useTerminalStore"
@@ -133,13 +134,19 @@ export const usePackageStore = create<PackageState>((set, get) => ({
     }),
 
   upgradeOne: async (name, target) => {
-    const { outdated, setRowBusy } = get()
+    const { outdated, installed, setRowBusy } = get()
     const info = outdated[name]
     if (!info) return
 
-    // 如果 wanted 和 current 相同，自动切到 latest
-    const effectiveTarget = (target === "wanted" && info.wanted === info.current) ? "latest" : target
+    const currentVersion = installed[name] || info.current
+    // 如果 wanted 不高于当前已安装版本（例如 wanted <= current），自动切到 latest
+    const effectiveTarget =
+      target === "wanted" && !isNewerVersion(currentVersion, info.wanted)
+        ? "latest"
+        : target
     const version = effectiveTarget === "wanted" ? info.wanted : info.latest
+    // 目标版本不高于当前已安装版本时不执行，防止误降级或重复安装
+    if (!isNewerVersion(currentVersion, version)) return
     setRowBusy(name, true)
     set((s) => ({ refreshGeneration: s.refreshGeneration + 1 }))
 

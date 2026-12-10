@@ -52,9 +52,20 @@ fn is_allowed(pkg: &str, npm_cmd: &str) -> bool {
         .any(|s| s == pkg)
 }
 
-async fn query_has_scripts(spec: &str) -> Result<bool, String> {
+async fn query_has_scripts(npm_cmd: &str, spec: &str, registry: Option<&str>) -> Result<bool, String> {
     let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", "npm", "view", spec, "scripts", "--json"]);
+    let mut args: Vec<String> = vec![
+        "/C".into(),
+        npm_cmd.into(),
+        "view".into(),
+        spec.into(),
+        "scripts".into(),
+        "--json".into(),
+    ];
+    if let Some(reg) = registry {
+        args.push(format!("--registry={}", reg));
+    }
+    cmd.args(&args);
     hide_console(&mut cmd);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to query scripts: {}", e))?;
@@ -109,7 +120,8 @@ pub async fn check_install_scripts(
         match cached {
             Some(v) => v,
             None => {
-                let v = query_has_scripts(&spec).await.unwrap_or(false);
+                let registry = state.get_effective_registry();
+                let v = query_has_scripts(&npm, &spec, registry.as_deref()).await.unwrap_or(false);
                 state.script_check_cache.lock().unwrap().insert(spec, v);
                 v
             }
@@ -144,7 +156,7 @@ pub fn add_allow_scripts(state: State<'_, AppState>, pkg: String) -> Result<(), 
     let mut items: Vec<String> = current_value
         .split(',')
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && s != "undefined")
         .collect();
 
     if !items.iter().any(|i| i == &pkg) {
@@ -165,6 +177,42 @@ pub fn add_allow_scripts(state: State<'_, AppState>, pkg: String) -> Result<(), 
     }
 
     Ok(())
+}
+
+#[tauri::command]
+pub fn remove_allow_scripts(state: State<'_, AppState>, pkg: String) -> Result<Vec<String>, String> {
+    let target = pkg.trim();
+    if target.is_empty() {
+        return Err("Package name cannot be empty".into());
+    }
+    let npm = state.npm_cmd.lock().unwrap().clone();
+    let current_value = get_allow_scripts_value(&npm)?;
+
+    let items: Vec<String> = current_value
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s != "undefined" && s != target)
+        .collect();
+
+    let mut cmd = std::process::Command::new(&npm);
+    if items.is_empty() {
+        cmd.args(["config", "delete", "allow-scripts", "--location=user"]);
+    } else {
+        let new_value = items.join(",");
+        cmd.args(["config", "set", &format!("allow-scripts={}", new_value), "--location=user"]);
+    }
+    crate::npm::hide_console_std(&mut cmd);
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to update npm allow-scripts: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("npm config update failed: {}", stderr.trim()));
+    }
+
+    Ok(items)
 }
 
 #[cfg(test)]

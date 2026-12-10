@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { invoke } from "@tauri-apps/api/core"
 import type { NpmEnv, ProjectInfo, Screen, AppMode } from "../types"
+import { useSettingsStore } from "./useSettingsStore"
 
 interface ProjectState {
   screen: Screen
@@ -38,6 +39,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const info = await invoke<ProjectInfo>("open_project", { path })
       set({ screen: "workbench", projectInfo: info, mode: "local" })
       await invoke("set_mode", { mode: "local" })
+      useSettingsStore.getState().refreshRecentProjects()
     } catch (err) {
       if (String(err) === "NO_PACKAGE_JSON") {
         set({ screen: "no-package-json" })

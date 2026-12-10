@@ -7,6 +7,16 @@ pub struct PersistedConfig {
     pub last_mode: Option<String>,
     #[serde(default)]
     pub recent_projects: Vec<String>,
+    #[serde(default)]
+    pub theme: Option<String>,
+    #[serde(default)]
+    pub custom_registry: Option<String>,
+    #[serde(default)]
+    pub confirm_before_uninstall: Option<bool>,
+    #[serde(default)]
+    pub default_save_exact: Option<bool>,
+    #[serde(default)]
+    pub auto_expand_terminal: Option<bool>,
 }
 
 impl PersistedConfig {

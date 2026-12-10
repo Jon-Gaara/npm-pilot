@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { listen } from "@tauri-apps/api/event"
 import type { TerminalLine, LogPayload } from "../types"
+import { useSettingsStore } from "./useSettingsStore"
 
 const MAX_LINES = 2000
 let lineId = 0
@@ -33,10 +34,11 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
 
   startOperation: (label) => {
     const opId = `op-${Date.now()}`
+    const shouldExpand = useSettingsStore.getState().autoExpandTerminal
     set((s) => ({
       currentOpId: opId,
       running: true,
-      expanded: true,
+      expanded: shouldExpand ? true : s.expanded,
       lines: [
         ...s.lines,
         { id: ++lineId, text: label, level: "cmd", timestamp: Date.now() },

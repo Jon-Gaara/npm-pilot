@@ -68,6 +68,9 @@ pub async fn npm_install_pkg(
             args.push("--save-exact".into());
         }
     }
+    if let Some(reg) = state.get_effective_registry() {
+        args.push(format!("--registry={}", reg));
+    }
 
     let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     npm::run_npm_streamed(&app, &npm, &cwd, &arg_refs).await
@@ -88,6 +91,9 @@ pub async fn npm_install_batch(
     let mut args: Vec<String> = vec!["install".into()];
     args.extend(specs);
     if mode == "global" { args.push("-g".into()); }
+    if let Some(reg) = state.get_effective_registry() {
+        args.push(format!("--registry={}", reg));
+    }
 
     let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     npm::run_npm_streamed(&app, &npm, &cwd, &arg_refs).await

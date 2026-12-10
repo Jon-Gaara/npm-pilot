@@ -31,4 +31,14 @@ impl AppState {
                 })
         }
     }
+
+    pub fn get_effective_registry(&self) -> Option<String> {
+        self.config
+            .lock()
+            .unwrap()
+            .custom_registry
+            .clone()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
 }
