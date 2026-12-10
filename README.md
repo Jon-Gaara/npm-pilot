@@ -39,9 +39,11 @@
 
 ## 📦 环境要求
 
-- Windows 10 / 11
+- Windows 10 / 11 或 macOS 12+（Apple Silicon / Intel 通用）
 - [Node.js](https://nodejs.org/) (>= 18) + npm
-- [Rust](https://www.rust-lang.org/) (stable) + [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（C++ 工作负载）
+- [Rust](https://www.rust-lang.org/) (stable)
+  - Windows 需安装 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（C++ 工作负载）
+  - macOS 需安装 Xcode Command Line Tools（`xcode-select --install`）
 
 ## 🚀 开发
 
@@ -60,8 +62,13 @@ npm run tauri build
 ```
 
 构建产物位于 `src-tauri/target/release/bundle/`：
-- `nsis/*.exe` —— Windows 安装程序
-- `msi/*.msi` —— 企业部署包
+- Windows：`nsis/*.exe`（安装程序）、`msi/*.msi`（企业部署包）
+- macOS：`dmg/*.dmg`（通用磁盘映像）、`macos/npm-pilot.app`
+
+> **macOS 首次打开提示**：由于开源 Release 构建未进行 Apple 付费公证签名，若 macOS 提示“无法验证开发者”或“已损坏”，拖入 `/Applications` 后在终端执行一次以下命令即可正常打开：
+> ```bash
+> xattr -cr /Applications/npm-pilot.app
+> ```
 
 ## 🧪 测试
 

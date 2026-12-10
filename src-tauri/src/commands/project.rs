@@ -49,10 +49,8 @@ pub async fn npm_init(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let npm = state.npm_cmd.lock().unwrap().clone();
-    let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm, "init", "-y"]);
+    let mut cmd = crate::npm::build_npm_tokio_command(&npm, &["init", "-y"]);
     cmd.current_dir(&path);
-    crate::npm::hide_console(&mut cmd);
     let output = cmd.output().await
         .map_err(|e| format!("npm init failed: {}", e))?;
     if !output.status.success() {

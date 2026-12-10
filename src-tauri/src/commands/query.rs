@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use tauri::State;
 use crate::state::AppState;
 use crate::types::OutdatedInfo;
-use crate::npm::hide_console;
+use crate::npm;
 fn parse_outdated(stdout: &str) -> HashMap<String, OutdatedInfo> {
     let mut result = HashMap::new();
     if stdout.trim().is_empty() {
@@ -46,14 +46,13 @@ pub async fn npm_outdated(
     let npm = state.npm_cmd.lock().unwrap().clone();
     let registry = state.get_effective_registry();
 
-    let mut cmd = tokio::process::Command::new("cmd");
-    let mut args: Vec<String> = vec!["/C".into(), npm, "outdated".into(), "--json".into()];
+    let mut args: Vec<String> = vec!["outdated".into(), "--json".into()];
     if let Some(reg) = registry {
         args.push(format!("--registry={}", reg));
     }
-    cmd.args(&args);
+    let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let mut cmd = npm::build_npm_tokio_command(&npm, &arg_refs);
     cmd.current_dir(&project_path);
-    hide_console(&mut cmd);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to execute npm outdated: {}", e))?;
 
@@ -78,10 +77,8 @@ pub async fn npm_ls_depth0(
         .ok_or_else(|| "No project open".to_string())?;
     let npm = state.npm_cmd.lock().unwrap().clone();
 
-    let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm, "ls", "--json", "--depth=0"]);
+    let mut cmd = npm::build_npm_tokio_command(&npm, &["ls", "--json", "--depth=0"]);
     cmd.current_dir(&project_path);
-    hide_console(&mut cmd);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to execute npm ls: {}", e))?;
 
@@ -95,9 +92,7 @@ pub async fn npm_ls_global(
 ) -> Result<HashMap<String, String>, String> {
     let npm = state.npm_cmd.lock().unwrap().clone();
 
-    let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/C", &npm, "ls", "-g", "--json", "--depth=0"]);
-    hide_console(&mut cmd);
+    let mut cmd = npm::build_npm_tokio_command(&npm, &["ls", "-g", "--json", "--depth=0"]);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to execute npm ls -g: {}", e))?;
 
@@ -112,13 +107,12 @@ pub async fn npm_outdated_global(
     let npm = state.npm_cmd.lock().unwrap().clone();
     let registry = state.get_effective_registry();
 
-    let mut cmd = tokio::process::Command::new("cmd");
-    let mut args: Vec<String> = vec!["/C".into(), npm, "outdated".into(), "-g".into(), "--json".into()];
+    let mut args: Vec<String> = vec!["outdated".into(), "-g".into(), "--json".into()];
     if let Some(reg) = registry {
         args.push(format!("--registry={}", reg));
     }
-    cmd.args(&args);
-    hide_console(&mut cmd);
+    let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let mut cmd = npm::build_npm_tokio_command(&npm, &arg_refs);
     let output = cmd.output().await
         .map_err(|e| format!("Failed to execute npm outdated -g: {}", e))?;
 
