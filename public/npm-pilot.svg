@@ -1,5 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect width="32" height="32" rx="7" fill="#0a0a0c"/>
-  <path d="M10 7v14h4v5l5-5h3V7h-12z" fill="#34d399"/>
-  <circle cx="24" cy="24" r="2.5" fill="#34d399"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b2438"/>
+      <stop offset="55%" stop-color="#111623"/>
+      <stop offset="100%" stop-color="#0b0f18"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="28%" r="58%">
+      <stop offset="0%" stop-color="#4f7cff" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#2dd4bf" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0b0f18" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6b91ff" stop-opacity="0.48"/>
+      <stop offset="52%" stop-color="#313b52" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.40"/>
+    </linearGradient>
+    <linearGradient id="topFace" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#87abff"/>
+      <stop offset="100%" stop-color="#4f7cff"/>
+    </linearGradient>
+    <linearGradient id="leftFace" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#3f68e0"/>
+      <stop offset="100%" stop-color="#233d91"/>
+    </linearGradient>
+    <linearGradient id="rightFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App Icon Squircle Base -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#glow)"/>
+  <rect x="69" y="69" width="886" height="886" rx="195" fill="none" stroke="url(#border)" stroke-width="10"/>
+
+  <!-- Isometric 3D Package Cube with uniform ~22px gaps between all 3 faces -->
+  <g transform="translate(0, 8)">
+    <!-- Top Face (shifted up along Y by -18 so diagonal gaps match vertical gap) -->
+    <path
+      d="M 512 222 L 732 349 L 512 476 L 292 349 Z"
+      fill="url(#topFace)"
+      stroke="url(#topFace)"
+      stroke-width="32"
+      stroke-linejoin="round"
+    />
+
+    <!-- Left Face -->
+    <path
+      d="M 278 416 L 484 535 L 484 776 L 278 657 Z"
+      fill="url(#leftFace)"
+      stroke="url(#leftFace)"
+      stroke-width="32"
+      stroke-linejoin="round"
+    />
+
+    <!-- Right Face -->
+    <path
+      d="M 746 416 L 540 535 L 540 776 L 746 657 Z"
+      fill="url(#rightFace)"
+      stroke="url(#rightFace)"
+      stroke-width="32"
+      stroke-linejoin="round"
+    />
+
+    <!-- Clean Pilot / Upgrade Chevron on Top Face -->
+    <path
+      d="M 432 364 L 512 316 L 592 364"
+      fill="none"
+      stroke="#ffffff"
+      stroke-opacity="0.96"
+      stroke-width="36"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
 </svg>
